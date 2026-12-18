@@ -3,9 +3,24 @@ import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { createClient } from "@/utils/supabase/server";
 import { saveNote, signOut } from "@/app/actions";
+import AiPanel from "./AiPanel";
+import NoteEditor from "./NoteEditor";
+import Cosmos from "@/app/components/Cosmos";
+import Icon from "@/app/components/Icon";
+import Message from "@/app/components/Message";
+import Quote from "@/app/components/Quote";
+import SubmitButton from "@/app/components/SubmitButton";
 
 // このページは開くたびにログイン状態を確かめるので、あらかじめ作っておかない
 export const instant = false;
+
+// 日本時間の「今」に合わせたあいさつ
+function greeting() {
+    const hour = Number(new Date().toLocaleString("en-US", { timeZone: "Asia/Tokyo", hour: "numeric", hour12: false }));
+    if (hour < 11) return "おはようございます";
+    if (hour < 18) return "こんにちは";
+    return "こんばんは";
+}
 
 export default async function PrivatePage({
     searchParams,
@@ -27,35 +42,51 @@ export default async function PrivatePage({
     // 自分のメモを読み込む（まだ保存していなければ null）
     const { data: note } = await supabase
         .from("notes")
-        .select("content")
+        .select("content, updated_at")
         .eq("user_id", data.claims.sub)
         .maybeSingle();
 
     const { message } = await searchParams;
 
+    // 保存した日時を、日本時間で読みやすくする
+    const savedAt = note?.updated_at
+        ? new Date(note.updated_at).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo" })
+        : null;
+
     return (
-        <main className="p-8">
-            <h1 className="text-2xl font-bold">会員ページ</h1>
-            <p className="mt-2">ログインした人だけが見られるページです。</p>
-            <p className="mt-2">ログイン中：{data.claims.email}</p>
+        <Cosmos>
+            <div className="flex items-start justify-between gap-4">
+                <div>
+                    <h1 className="text-3xl font-bold tracking-tight">{greeting()}</h1>
+                    <p className="mt-1 text-sm text-slate-400">{data.claims.email}</p>
+                    <div className="mt-3">
+                        <Quote />
+                    </div>
+                </div>
+                <form action={signOut}>
+                    <SubmitButton
+                        pendingText="..."
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 px-3 py-1.5 text-sm text-slate-300 hover:bg-white/5"
+                    >
+                        <Icon name="logout" className="h-4 w-4" /> ログアウト
+                    </SubmitButton>
+                </form>
+            </div>
 
-            <form action={saveNote} className="mt-4">
-                <textarea
-                    key={data.claims.sub}
-                    name="content"
-                    defaultValue={note?.content ?? ""}
-                    className="block h-40 w-full max-w-xl rounded border p-2"
-                />
-                <button className="mt-2 cursor-pointer rounded border px-4 py-1">保存</button>
-                {message && <p className="mt-2">{message}</p>}
-            </form>
+            <section className="mt-8 rounded-2xl border border-white/10 bg-white/[0.04] p-6 shadow-2xl shadow-black/30 backdrop-blur-xl">
+                <div className="mb-4 flex items-center justify-between">
+                    <h2 className="font-semibold">マイメモ</h2>
+                    {savedAt && <p className="text-xs text-slate-500">最終保存 {savedAt}</p>}
+                </div>
+                <NoteEditor key={data.claims.sub} initial={note?.content ?? ""} action={saveNote} />
+                <Message text={message} />
+            </section>
 
-            <form action={signOut} className="mt-4">
-                <button className="cursor-pointer text-blue-500 underline">ログアウト</button>
-            </form>
-            <Link href="/" className="mt-4 inline-block text-blue-500 underline">
-                トップに戻る
+            <AiPanel />
+
+            <Link href="/" className="mt-8 inline-block text-sm text-slate-400 transition hover:text-white">
+                ← トップに戻る
             </Link>
-        </main>
+        </Cosmos>
     );
 }
