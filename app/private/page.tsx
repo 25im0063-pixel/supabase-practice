@@ -2,8 +2,9 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { createClient } from "@/utils/supabase/server";
-import { saveNote, signOut } from "@/app/actions";
+import { deleteMemo, saveNote, signOut } from "@/app/actions";
 import AiPanel from "./AiPanel";
+import DeleteButton from "./DeleteButton";
 import NoteEditor from "./NoteEditor";
 import Cosmos from "@/app/components/Cosmos";
 import Icon from "@/app/components/Icon";
@@ -39,19 +40,26 @@ export default async function PrivatePage({
         redirect("/login?next=/private");
     }
 
-    // 自分のメモを読み込む（まだ保存していなければ null）
-    const { data: note } = await supabase
-        .from("notes")
-        .select("content, updated_at")
+    // 自分のメモの履歴を、新しい順に読み込む
+    const { data: memos } = await supabase
+        .from("memos")
+        .select("id, content, created_at")
         .eq("user_id", data.claims.sub)
-        .maybeSingle();
+        .order("created_at", { ascending: false })
+        .limit(50);
 
     const { message } = await searchParams;
 
-    // 保存した日時を、日本時間で読みやすくする
-    const savedAt = note?.updated_at
-        ? new Date(note.updated_at).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo" })
-        : null;
+    // 日時を、日本時間で読みやすくする
+    const format = (iso: string) =>
+        new Date(iso).toLocaleString("ja-JP", {
+            timeZone: "Asia/Tokyo",
+            month: "numeric",
+            day: "numeric",
+            weekday: "short",
+            hour: "2-digit",
+            minute: "2-digit",
+        });
 
     return (
         <Cosmos>
@@ -74,15 +82,51 @@ export default async function PrivatePage({
             </div>
 
             <section className="mt-8 rounded-2xl border border-white/10 bg-white/[0.04] p-6 shadow-2xl shadow-black/30 backdrop-blur-xl">
-                <div className="mb-4 flex items-center justify-between">
-                    <h2 className="font-semibold">マイメモ</h2>
-                    {savedAt && <p className="text-xs text-slate-500">最終保存 {savedAt}</p>}
-                </div>
-                <NoteEditor key={data.claims.sub} initial={note?.content ?? ""} action={saveNote} />
+                <h2 className="mb-4 font-semibold">新しいメモ</h2>
+                {/* 保存するたびに key が変わるので、入力欄がまっさらに戻る */}
+                <NoteEditor key={`${data.claims.sub}-${memos?.[0]?.id ?? 0}`} action={saveNote} />
                 <Message text={message} />
             </section>
 
             <AiPanel />
+
+            <section className="mt-6">
+                <div className="mb-3 flex items-baseline justify-between">
+                    <h2 className="font-semibold">履歴</h2>
+                    <span className="text-xs text-slate-500">{memos?.length ?? 0} 件</span>
+                </div>
+                {memos && memos.length > 0 ? (
+                    <ul className="space-y-3">
+                        {memos.map((m, i) => (
+                            <li
+                                key={m.id}
+                                className="fade-in rounded-xl border border-white/10 bg-white/[0.03] p-4 backdrop-blur-xl transition hover:border-white/20"
+                                style={{ animationDelay: `${Math.min(i, 8) * 40}ms` }}
+                            >
+                                <div className="flex items-center justify-between">
+                                    <span className="text-xs text-slate-500">
+                                        {format(m.created_at)}
+                                        {i === 0 && (
+                                            <span className="ml-2 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-medium text-emerald-300">
+                                                最新
+                                            </span>
+                                        )}
+                                    </span>
+                                    <form action={deleteMemo}>
+                                        <input type="hidden" name="id" value={m.id} />
+                                        <DeleteButton />
+                                    </form>
+                                </div>
+                                <p className="mt-2 whitespace-pre-wrap leading-relaxed text-slate-200">{m.content}</p>
+                            </li>
+                        ))}
+                    </ul>
+                ) : (
+                    <p className="rounded-xl border border-dashed border-white/10 p-8 text-center text-sm text-slate-500">
+                        まだメモがありません。最初の一歩を書いてみよう。
+                    </p>
+                )}
+            </section>
 
             <Link href="/" className="mt-8 inline-block text-sm text-slate-400 transition hover:text-white">
                 ← トップに戻る

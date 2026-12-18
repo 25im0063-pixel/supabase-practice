@@ -30,11 +30,13 @@ export async function POST(request: Request) {
         return NextResponse.json({ error: '知らない操作です' }, { status: 400 });
     }
 
-    // ② メモの中身はブラウザから受け取らず、サーバーがSupabaseから自分のメモを読む
+    // ② メモの中身はブラウザから受け取らず、サーバーがSupabaseから自分の最新のメモを読む
     const { data: note } = await supabase
-        .from('notes')
+        .from('memos')
         .select('content')
         .eq('user_id', data.claims.sub)
+        .order('created_at', { ascending: false })
+        .limit(1)
         .maybeSingle();
 
     const content = note?.content?.trim();

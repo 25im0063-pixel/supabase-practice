@@ -55,7 +55,7 @@ export default function AiPanel() {
                 </span>
                 <div>
                     <h2 className="font-semibold">AIアシスタント</h2>
-                    <p className="text-xs text-slate-500">保存したメモをGeminiが読みます</p>
+                    <p className="text-xs text-slate-500">最新のメモをGeminiが読みます</p>
                 </div>
             </div>
 

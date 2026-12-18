@@ -73,7 +73,7 @@ export async function signOut() {
     redirect("/");
 }
 
-// メモの保存：自分の行がなければ追加、あれば上書きする
+// メモの保存：1回保存するごとに、履歴に1件ふえる
 export async function saveNote(formData: FormData) {
     const supabase = await createClient();
     const { data } = await supabase.auth.getClaims();
@@ -81,13 +81,36 @@ export async function saveNote(formData: FormData) {
         redirect("/login?next=/private");
     }
 
-    const { error } = await supabase.from("notes").upsert({
+    const content = String(formData.get("content") ?? "").trim();
+    if (!content) {
+        redirect(`/private?message=${encodeURIComponent("メモが空なので保存できません")}`);
+    }
+
+    const { error } = await supabase.from("memos").insert({
         user_id: data.claims.sub, // ログイン中の人のID
-        content: String(formData.get("content") ?? ""),
-        updated_at: new Date().toISOString(),
+        content,
     });
 
     const message = error ? `保存できませんでした：${error.message}` : "保存しました";
+    revalidatePath("/private");
+    redirect(`/private?message=${encodeURIComponent(message)}`);
+}
+
+// メモの削除：自分のメモだけ消せる（RLSでも守っている）
+export async function deleteMemo(formData: FormData) {
+    const supabase = await createClient();
+    const { data } = await supabase.auth.getClaims();
+    if (!data) {
+        redirect("/login?next=/private");
+    }
+
+    const { error } = await supabase
+        .from("memos")
+        .delete()
+        .eq("id", Number(formData.get("id")))
+        .eq("user_id", data.claims.sub);
+
+    const message = error ? `削除できませんでした：${error.message}` : "削除しました";
     revalidatePath("/private");
     redirect(`/private?message=${encodeURIComponent(message)}`);
 }
